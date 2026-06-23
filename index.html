@@ -22,19 +22,22 @@
     font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;}
   #app{display:flex;height:100vh;overflow:hidden;}
 
-  /* ---------- Sidebar ---------- */
+  /* ---------- Sidebar (Scrollable for Small Screens) ---------- */
   #sidebar{
     width:300px;min-width:300px;background:var(--panel);
     border-right:1px solid var(--line);
     display:flex;flex-direction:column;
+    height: 100vh;
+    max-height: 100vh;
+    overflow-y: auto; /* Chhoti screen par sidebar scroll karega */
   }
   .brand{
-    padding:18px 20px 14px;border-bottom:1px solid var(--line);
+    padding:18px 20px 14px;border-bottom:1px solid var(--line);flex-shrink: 0;
   }
   .brand h1{font-size:15px;margin:0 0 2px;letter-spacing:.02em;font-weight:700;}
   .brand .sub{font-size:11.5px;color:var(--muted);}
 
-  .section{padding:16px 20px;border-bottom:1px solid var(--line);}
+  .section{padding:16px 20px;border-bottom:1px solid var(--line);flex-shrink: 0;}
   .section h2{font-size:11px;text-transform:uppercase;letter-spacing:.08em;
     color:var(--muted);margin:0 0 10px;font-weight:600;}
 
@@ -84,7 +87,7 @@
   }
 
   /* ---------- Crop list ---------- */
-  #cropListWrap{flex:1;overflow-y:auto;padding:14px 20px;}
+  #cropListWrap{overflow-y:auto;padding:14px 20px;min-height: 120px;}
   #cropListWrap h2{margin-bottom:8px;}
   .crop-item{
     display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;
@@ -104,7 +107,7 @@
   .crop-item .del:hover{color:var(--accent);background:#fff;}
   .empty-note{font-size:12px;color:var(--muted);font-style:italic;}
 
-  .bottom-actions{padding:14px 20px;border-top:1px solid var(--line);}
+  .bottom-actions{padding:14px 20px;border-top:1px solid var(--line);flex-shrink: 0;background: var(--panel);}
   .btn{
     display:block;width:100%;padding:11px;border:none;border-radius:8px;
     font-size:13px;font-weight:600;cursor:pointer;margin-bottom:8px;
@@ -154,6 +157,9 @@
   }
   .toast.show{opacity:1;}
 
+  /* Sidebar Scrollbar Styling */
+  #sidebar::-webkit-scrollbar{width:6px;}
+  #sidebar::-webkit-scrollbar-thumb{background:#c7c2b6;border-radius:3px;}
   ::-webkit-scrollbar{width:10px;height:10px;}
   ::-webkit-scrollbar-thumb{background:#c7c2b6;border-radius:6px;}
 </style>
@@ -357,14 +363,12 @@ async function renderPage(){
   pdfPageHandle = page;
   const viewport = page.getViewport({scale: renderScale});
 
-  // Render full-resolution to the canvas (this canvas IS the render-space buffer)
+  // Render full-resolution to the canvas
   pdfCanvas.width = viewport.width;
   pdfCanvas.height = viewport.height;
   const ctx = pdfCanvas.getContext('2d');
   await page.render({canvasContext: ctx, viewport}).promise;
 
-  // Fit the displayed size to something reasonable for the viewer width,
-  // but keep the canvas backing resolution at full renderScale.
   const maxDisplayWidth = Math.min(window.innerWidth - 360, 980);
   displayScale = Math.min(1, maxDisplayWidth / viewport.width);
   const dispW = viewport.width * displayScale;
@@ -418,9 +422,8 @@ window.addEventListener('mouseup', (e)=>{
   dragState = null;
   box.remove();
 
-  if(dispW < 6 || dispH < 6) return; // ignore accidental tiny clicks
+  if(dispW < 6 || dispH < 6) return;
 
-  // Convert from displayed CSS px back to render-space (full-res canvas) px
   const rx = dispX / displayScale;
   const ry = dispY / displayScale;
   const rw = dispW / displayScale;
@@ -491,7 +494,6 @@ function refreshCropList(){
       const selIdx = selectedCropIds.indexOf(c.id);
       row.className = 'crop-item' + (selIdx!==-1 ? ' selected' : '');
       
-      // Dynamic badge logic for 1st, 2nd, 3rd, 4th, etc.
       let badgeText = '';
       if(selIdx !== -1) {
         if(selIdx === 0) badgeText = '1st';
@@ -525,7 +527,6 @@ function refreshCropList(){
     });
   }
   exportBtn.disabled = crops.length===0;
-  // Enable merge button if 2 or more items are selected
   mergeBtn.disabled = selectedCropIds.length < 2;
   if(selectedCropIds.length >= 2) {
     mergeBtn.textContent = `Merge selected (${selectedCropIds.length} items)`;
@@ -542,7 +543,6 @@ function toggleSelect(id, multi){
       selectedCropIds = selectedCropIds.filter(x=>x!==id);
     } else {
       selectedCropIds.push(id);
-      // Removed the shift() constraint so it can store unlimited elements sequentially
     }
   }
   refreshCropList();
@@ -552,7 +552,6 @@ function toggleSelect(id, multi){
 mergeBtn.addEventListener('click', async () => {
   if(selectedCropIds.length < 2) return;
 
-  // Gather all selected crop configurations in selection order
   const selectedCrops = [];
   for (let id of selectedCropIds) {
     const found = crops.find(c => c.id === id);
@@ -561,7 +560,6 @@ mergeBtn.addEventListener('click', async () => {
 
   if(selectedCrops.length < 2) return;
 
-  // Helper function to load individual DataURLs into Image objects safely
   const loadImage = (src) => {
     return new Promise((resolve) => {
       const img = new Image();
@@ -570,12 +568,10 @@ mergeBtn.addEventListener('click', async () => {
     });
   };
 
-  // Load all selected images asynchronously
   const loadedImages = await Promise.all(selectedCrops.map(c => loadImage(c.dataURL)));
   const alignMode = document.getElementById('mergeAlign').value;
-  const gap = 12; // Gap spacing between stitched sections
+  const gap = 12;
 
-  // Calculate maximum canvas width and overall accumulated canvas height
   let totalWidth = 0;
   let totalHeight = 0;
 
@@ -587,7 +583,6 @@ mergeBtn.addEventListener('click', async () => {
     }
   });
 
-  // Create the workspace canvas
   const canvas = document.createElement('canvas');
   canvas.width = totalWidth; 
   canvas.height = totalHeight;
@@ -596,14 +591,13 @@ mergeBtn.addEventListener('click', async () => {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, totalWidth, totalHeight);
 
-  // Sequential Drawing loop
   let currentY = 0;
   loadedImages.forEach((img) => {
     let currentX = 0;
     if(alignMode === 'center') {
       currentX = (totalWidth - img.width) / 2;
     } else {
-      currentX = 0; // Alignment - Left
+      currentX = 0;
     }
 
     ctx.drawImage(img, currentX, currentY);
@@ -612,15 +606,12 @@ mergeBtn.addEventListener('click', async () => {
 
   const mergedDataURL = canvas.toDataURL('image/png');
 
-  // Keep the metadata identity properties of the first (top-most clicked) crop
   const firstCrop = selectedCrops[0];
   const keepLabel = firstCrop.label;
 
-  // Filter out all pieces utilized in this batch merge process
   const selectedSet = new Set(selectedCropIds);
   crops = crops.filter(c => !selectedSet.has(c.id));
 
-  // Push back unified master layout build object
   crops.push({
     id: Date.now() + Math.random(),
     label: keepLabel, 
@@ -634,7 +625,6 @@ mergeBtn.addEventListener('click', async () => {
     merged: true
   });
 
-  // Reset variables, update target tracking state controls
   selectedCropIds = [];
   redrawCropOverlaysForPage();
   refreshCropList();
